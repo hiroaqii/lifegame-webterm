@@ -2,11 +2,11 @@
     .name = .lifegame_webterm,
     .version = "0.0.0",
     .fingerprint = 0x4463e08ac15ae5fb, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .chasen = .{
-            .url = "git+https://github.com/hiroaqii/chasen.git#254e2b0076fb2d161e558d256d96202f8ce4837d",
-            .hash = "chasen-0.1.0-lvlHSdgOBwD2HvfkrL4chkzeHCSSfP46xD9QZWOGO4nV",
+            .url = "https://github.com/hiroaqii/chasen/releases/download/chasen-v0.2.2/chasen-0.2.2.tar.gz",
+            .hash = "chasen-0.2.2-lvlHSfJEAAAhPF5cxPpHUTZJ_5_IGD8KlGIjqK7V9w_P",
         },
     },
     .paths = .{

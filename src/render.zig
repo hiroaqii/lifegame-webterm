@@ -18,40 +18,49 @@ pub fn view(surface: *chasen.Surface, state: ViewState) !void {
     if (size.width == 0 or size.height == 0) return;
 
     surface.hideCursor();
-    surface.clear(.{
-        .col = 0,
-        .row = 0,
-        .width = size.width,
-        .height = size.height,
-    });
+    surface.clearAll();
 
-    _ = try surface.copyTextAt(0, 0, "Lifegame Webterm", .{ .bold = true });
+    _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Lifegame Webterm", .{ .bold = true });
 
     if (state.world) |world| {
         const mode = if (state.paused) "paused" else "running";
-        _ = try surface.printAt(0, 1, .{ .fg = .gray }, "{s}  gen:{d}  pop:{d}  view:{d},{d}  z:{d}  speed:{d}ms L{d}", .{
-            mode,
-            world.generation,
-            world.population(),
-            state.viewport_x,
-            state.viewport_y,
-            state.zoom,
-            state.speed_interval_ns / std.time.ns_per_ms,
-            state.speed_index + 1,
-        });
+        _ = try surface.printAt(
+            .{ .col = 0, .row = 1 },
+            .{ .fg = .gray },
+            "{s}  gen:{d}  pop:{d}  view:{d},{d}  z:{d}  speed:{d}ms L{d}",
+            .{
+                mode,
+                world.generation,
+                world.population(),
+                state.viewport_x,
+                state.viewport_y,
+                state.zoom,
+                state.speed_interval_ns / std.time.ns_per_ms,
+                state.speed_index + 1,
+            },
+        );
 
         const grid_rect = gridRect(size) orelse return;
         drawGrid(surface, grid_rect, world.grid, .{
             .x = state.viewport_x,
             .y = state.viewport_y,
             .zoom = state.zoom,
-        }) catch return error.OutOfMemory;
+        });
     } else {
-        _ = try surface.copyTextAt(0, 3, "model is not initialized", .{ .fg = .{ .index = 9 } });
+        _ = surface.borrowTextAt(
+            .{ .col = 0, .row = 3 },
+            "model is not initialized",
+            .{ .fg = .{ .index = 9 } },
+        );
     }
 
     const footer_row = size.height - 1;
-    _ = try surface.copyTextAt(0, footer_row, "space: run/pause  n: step  r: randomize  c: clear  h/j/k/l: pan  +/-: zoom  [/]: speed  q: quit", .{ .bold = true });
+    _ = surface.borrowTextAt(
+        .{ .col = 0, .row = footer_row },
+        "space: run/pause  n: step  r: randomize  c: clear" ++
+            "  h/j/k/l: pan  +/-: zoom  [/]: speed  q: quit",
+        .{ .bold = true },
+    );
 }
 
 const Viewport = struct {
@@ -70,13 +79,17 @@ fn gridRect(size: chasen.Size) ?chasen.Rect {
     };
 }
 
-fn drawGrid(surface: *chasen.Surface, rect: chasen.Rect, grid: model.Grid, viewport: Viewport) !void {
+fn drawGrid(
+    surface: *chasen.Surface,
+    rect: chasen.Rect,
+    grid: model.Grid,
+    viewport: Viewport,
+) void {
     const zoom: u16 = @max(viewport.zoom, 1);
     // Terminal cells are usually taller than they are wide visually, so each
     // logical Life cell spans two columns to look closer to square.
     const cell_width = zoom * 2;
     const cell_height = zoom;
-    if (cell_width == 0 or cell_height == 0) return;
 
     const visible_cols = rect.width / cell_width;
     const visible_rows = rect.height / cell_height;
@@ -91,21 +104,13 @@ fn drawGrid(surface: *chasen.Surface, rect: chasen.Rect, grid: model.Grid, viewp
             const grid_x = viewport.x + col;
             if (grid_x >= grid.width) break;
             if (grid.get(grid_x, grid_y) == .alive) {
-                try drawLiveCell(surface, rect, col, row, cell_width, cell_height);
+                surface.fillBorrowed(.{
+                    .col = rect.col + col * cell_width,
+                    .row = rect.row + row * cell_height,
+                    .width = cell_width,
+                    .height = cell_height,
+                }, .{ .char = .{ .grapheme = "#" }, .style = .{ .fg = .{ .index = 10 } } });
             }
-        }
-    }
-}
-
-fn drawLiveCell(surface: *chasen.Surface, rect: chasen.Rect, cell_col: u16, cell_row: u16, cell_width: u16, cell_height: u16) !void {
-    const start_col = rect.col + cell_col * cell_width;
-    const start_row = rect.row + cell_row * cell_height;
-
-    var y: u16 = 0;
-    while (y < cell_height) : (y += 1) {
-        var x: u16 = 0;
-        while (x < cell_width) : (x += 1) {
-            _ = try surface.copyTextAt(start_col + x, start_row + y, "#", .{ .fg = .{ .index = 10 } });
         }
     }
 }
@@ -129,9 +134,9 @@ test "renders status summary" {
         .speed_interval_ns = 250 * std.time.ns_per_ms,
     });
 
-    try ts.expectCellText(0, 0, "L");
-    try ts.expectCellText(0, 1, "p");
-    try ts.expectCellText(0, 9, "s");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "L");
+    try ts.expectCellText(.{ .col = 0, .row = 1 }, "p");
+    try ts.expectCellText(.{ .col = 0, .row = 9 }, "s");
 }
 
 test "renders visible live cells in viewport" {
@@ -148,11 +153,13 @@ test "renders visible live cells in viewport" {
         .paused = true,
         .viewport_x = 1,
         .viewport_y = 2,
-        .zoom = 1,
+        .zoom = 2,
         .speed_index = 1,
         .speed_interval_ns = 250 * std.time.ns_per_ms,
     });
 
-    try ts.expectCellText(2, 3, "#");
-    try ts.expectCellText(3, 3, "#");
+    try ts.expectCellText(.{ .col = 4, .row = 4 }, "#");
+    try ts.expectCellText(.{ .col = 7, .row = 5 }, "#");
+    try ts.expectCellText(.{ .col = 8, .row = 5 }, " ");
+    try ts.expectCellText(.{ .col = 4, .row = 6 }, " ");
 }

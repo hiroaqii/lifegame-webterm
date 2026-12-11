@@ -25,7 +25,9 @@ pub export fn lifegame_init(surface_width: u32, surface_height: u32) u32 {
     if (width == 0 or height == 0) return 0;
 
     app_state = app_core.App.create();
-    var ctx = makeCtx(allocator);
+    var requests = chasen.Requests(app_core.App.Msg).init(allocator, std.Io.failing);
+    defer requests.deinit();
+    var ctx = chasen.Ctx(app_core.App.Msg).init(&requests);
     app_state.init(&ctx) catch return 0;
     surface_state = browser_surface.BrowserSurface.init(allocator, width, height) catch return 0;
 
@@ -74,17 +76,11 @@ pub export fn lifegame_resize(surface_width: u32, surface_height: u32) u32 {
 
 pub export fn lifegame_dispatch_key(key: u32) void {
     const msg = msgForKey(key) orelse return;
-    dispatch(msg);
-    render();
+    if (dispatch(msg)) render();
 }
 
 pub export fn lifegame_tick() void {
-    if (!app_state.paused) {
-        const ctx = dispatchWithCtx(.simulation_tick);
-        if (!ctx.redrawWasSuppressed()) {
-            render();
-        }
-    }
+    if (!app_state.paused and dispatch(.simulation_tick)) render();
 }
 
 pub export fn lifegame_render() void {
@@ -145,18 +141,19 @@ fn msgForKey(key: u32) ?app_core.App.Msg {
     };
 }
 
-fn dispatch(msg: app_core.App.Msg) void {
-    const ctx = dispatchWithCtx(msg);
+fn dispatch(msg: app_core.App.Msg) bool {
+    // JavaScript drives ticks using lifegame_speed_ms. Release the timer requests
+    // produced by the shared model after every browser update.
+    const allocator = allocator_state.allocator();
+    var requests = chasen.Requests(app_core.App.Msg).init(allocator, std.Io.failing);
+    defer requests.deinit();
+    var ctx = chasen.Ctx(app_core.App.Msg).init(&requests);
+    app_state.update(msg, &ctx) catch return false;
     if (ctx.shouldQuit()) {
         // Browser "quit" stops the simulation instead of terminating the tab.
         app_state.paused = true;
     }
-}
-
-fn dispatchWithCtx(msg: app_core.App.Msg) chasen.Ctx(app_core.App.Msg) {
-    var ctx = makeCtx(allocator_state.allocator());
-    app_state.update(msg, &ctx) catch {};
-    return ctx;
+    return !requests.redrawWasSuppressed();
 }
 
 fn render() void {
@@ -172,14 +169,10 @@ fn render() void {
     });
 }
 
-fn makeCtx(allocator: std.mem.Allocator) chasen.Ctx(app_core.App.Msg) {
-    return .{ ._allocator = allocator };
-}
-
 fn cleanup() void {
     if (surface_state) |*surface| {
         surface.deinit(allocator_state.allocator());
         surface_state = null;
     }
-    app_state.deinit(.{ .allocator = allocator_state.allocator(), .io = undefined });
+    app_state.deinit(.{ .allocator = allocator_state.allocator(), .io = std.Io.failing });
 }

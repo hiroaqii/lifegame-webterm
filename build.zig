@@ -12,6 +12,7 @@ pub fn build(b: *std.Build) void {
     const mod = b.addModule("lifegame_webterm", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .optimize = optimize,
         .imports = &.{
             .{ .name = "chasen", .module = chasen_dep.module("chasen") },
             .{ .name = "chasen_runtime", .module = chasen_dep.module("chasen") },
@@ -27,16 +28,13 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "lifegame_webterm", .module = mod },
                 .{ .name = "chasen", .module = chasen_dep.module("chasen") },
-                .{ .name = "chasen_runtime", .module = chasen_dep.module("chasen") },
             },
         }),
     });
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_step = b.step("run", "Run Lifegame Webterm");
     run_step.dependOn(&run_cmd.step);
@@ -85,6 +83,10 @@ pub fn build(b: *std.Build) void {
         .cpu_arch = .wasm32,
         .os_tag = .freestanding,
     });
+    const wasm_runtime = b.dependency("chasen", .{
+        .target = wasm_target,
+        .optimize = optimize,
+    }).module("chasen_runtime");
     const browser_wasm = b.addObject(.{
         .name = "lifegame-webterm-browser",
         .root_module = b.createModule(.{
@@ -92,7 +94,7 @@ pub fn build(b: *std.Build) void {
             .target = wasm_target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "chasen_runtime", .module = chasen_dep.module("chasen_runtime") },
+                .{ .name = "chasen_runtime", .module = wasm_runtime },
             },
         }),
     });
@@ -107,7 +109,7 @@ pub fn build(b: *std.Build) void {
             .target = wasm_target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "chasen_runtime", .module = chasen_dep.module("chasen_runtime") },
+                .{ .name = "chasen_runtime", .module = wasm_runtime },
             },
         }),
     });

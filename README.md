@@ -7,8 +7,8 @@ an HTML canvas.
 
 ## Requirements
 
-Zig 0.16.0. The browser instructions below also use Python 3 as a local server.
-Chasen is fetched automatically; no local Chasen checkout is needed.
+Zig 0.17.1. The browser instructions below also use Python 3 as a local server.
+Zig fetches Chasen 0.2.2 automatically.
 
 ## Run
 

@@ -30,8 +30,8 @@ comptime {
 }
 
 fn refAllDecls(comptime namespace: type) void {
-    for (@typeInfo(namespace).@"struct".decls) |decl| {
-        _ = @field(namespace, decl.name);
+    for (std.meta.declarations(namespace)) |name| {
+        _ = @field(namespace, name);
     }
 }
 
@@ -44,9 +44,11 @@ pub export fn lifegame_browser_compile_check() void {
     const allocator = fba.allocator();
 
     var app = app_core.App.create();
-    var ctx: chasen.Ctx(app_core.App.Msg) = .{ ._allocator = allocator };
+    var requests = chasen.Requests(app_core.App.Msg).init(allocator, std.Io.failing);
+    defer requests.deinit();
+    var ctx = chasen.Ctx(app_core.App.Msg).init(&requests);
     app.init(&ctx) catch unreachable;
-    defer app.deinit(.{ .allocator = allocator, .io = undefined });
+    defer app.deinit(.{ .allocator = allocator, .io = std.Io.failing });
     app.update(.step_once, &ctx) catch unreachable;
 
     var surface = browser_surface.BrowserSurface.init(allocator, 24, 12) catch unreachable;
